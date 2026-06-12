@@ -42,10 +42,9 @@ describe("RoomUnitController", () => {
     res = buildResponse();
   });
 
-  it("creates a room unit from Location payload", async () => {
+  it("creates a room unit", async () => {
     req.body = {
       resourceType: "Location",
-      id: "unit_1",
       name: "Kennel 1",
       managingOrganization: { reference: "Organization/org_1" },
       partOf: { reference: "Location/room_1" },
@@ -56,18 +55,17 @@ describe("RoomUnitController", () => {
         },
       ],
     };
-    mockedService.create.mockResolvedValue({
-      id: "unit_1",
-      organisationId: "org_1",
-      roomId: "room_1",
-      code: "KEN-01",
-      displayName: "Kennel 1",
-      isActive: true,
-    } as never);
+    mockedService.create.mockResolvedValue({ id: "unit_1" } as never);
 
     await RoomUnitController.create(req as any, res as any);
 
-    expect(mockedService.create).toHaveBeenCalled();
+    expect(mockedService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organisationId: "org_1",
+        roomId: "room_1",
+        code: "KEN-01",
+      }),
+    );
     expect(res.status).toHaveBeenCalledWith(201);
   });
 
@@ -80,7 +78,6 @@ describe("RoomUnitController", () => {
         roomId: "room_1",
         code: "KEN-01",
         displayName: "Kennel 1",
-        isActive: true,
       },
     ] as never);
 
@@ -89,6 +86,7 @@ describe("RoomUnitController", () => {
     expect(mockedService.list).toHaveBeenCalledWith({
       organisationId: "org_1",
       roomId: undefined,
+      unitGroupId: undefined,
       isActive: undefined,
     });
     expect(res.status).toHaveBeenCalledWith(200);

@@ -7,6 +7,9 @@ jest.mock("../../src/config/prisma", () => ({
     organisationRoom: {
       findUnique: jest.fn(),
     },
+    roomUnitGroup: {
+      findUnique: jest.fn(),
+    },
     roomUnit: {
       create: jest.fn(),
       findUnique: jest.fn(),
@@ -22,17 +25,19 @@ const mockedPrisma = prisma as any;
 describe("RoomUnitService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-  });
-
-  it("creates a room unit", async () => {
     mockedPrisma.organisationRoom.findUnique.mockResolvedValue({
       id: "room_1",
       organisationId: "org_1",
+      type: "INPATIENT",
     });
+  });
+
+  it("creates a room unit in a supported room", async () => {
     mockedPrisma.roomUnit.create.mockResolvedValue({
       id: "unit_1",
       organisationId: "org_1",
       roomId: "room_1",
+      unitGroupId: "group_1",
       code: "KEN-01",
       displayName: "Kennel 1",
       size: "M",
@@ -41,11 +46,17 @@ describe("RoomUnitService", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    mockedPrisma.roomUnitGroup.findUnique.mockResolvedValue({
+      id: "group_1",
+      roomId: "room_1",
+      organisationId: "org_1",
+    });
 
     const result = await RoomUnitService.create({
       id: "unit_1",
       organisationId: "org_1",
       roomId: "room_1",
+      unitGroupId: "group_1",
       code: "KEN-01",
       displayName: "Kennel 1",
       size: "M",
@@ -53,8 +64,38 @@ describe("RoomUnitService", () => {
       isActive: true,
     });
 
-    expect(mockedPrisma.roomUnit.create).toHaveBeenCalled();
+    expect(mockedPrisma.roomUnit.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          roomId: "room_1",
+          unitGroupId: "group_1",
+          code: "KEN-01",
+        }),
+      }),
+    );
     expect(result.code).toBe("KEN-01");
+  });
+
+  it("rejects units for unsupported room types", async () => {
+    mockedPrisma.organisationRoom.findUnique.mockResolvedValueOnce({
+      id: "room_1",
+      organisationId: "org_1",
+      type: "EXAM_ROOM",
+    });
+
+    await expect(
+      RoomUnitService.create({
+        id: "unit_1",
+        organisationId: "org_1",
+        roomId: "room_1",
+        code: "KEN-01",
+        displayName: "Kennel 1",
+      }),
+    ).rejects.toMatchObject({
+      message:
+        "Units are only supported for ICU, Inpatient, Isolation and Boarding rooms.",
+      statusCode: 409,
+    });
   });
 
   it("lists room units", async () => {
@@ -63,6 +104,7 @@ describe("RoomUnitService", () => {
         id: "unit_1",
         organisationId: "org_1",
         roomId: "room_1",
+        unitGroupId: null,
         code: "KEN-01",
         displayName: "Kennel 1",
         size: "M",
@@ -77,5 +119,41 @@ describe("RoomUnitService", () => {
 
     expect(results).toHaveLength(1);
     expect(results[0]?.displayName).toBe("Kennel 1");
+  });
+
+  it("deletes a room unit in the same organisation", async () => {
+    mockedPrisma.roomUnit.findUnique.mockResolvedValue({
+      id: "unit_1",
+      organisationId: "org_1",
+      roomId: "room_1",
+      unitGroupId: null,
+      code: "KEN-01",
+      displayName: "Kennel 1",
+      size: "M",
+      speciesConstraints: ["dog"],
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    mockedPrisma.roomUnit.delete.mockResolvedValue({
+      id: "unit_1",
+      organisationId: "org_1",
+      roomId: "room_1",
+      unitGroupId: null,
+      code: "KEN-01",
+      displayName: "Kennel 1",
+      size: "M",
+      speciesConstraints: ["dog"],
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const result = await RoomUnitService.delete("unit_1", "org_1");
+
+    expect(mockedPrisma.roomUnit.delete).toHaveBeenCalledWith({
+      where: { id: "unit_1" },
+    });
+    expect(result.id).toBe("unit_1");
   });
 });
